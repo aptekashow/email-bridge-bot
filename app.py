@@ -10,7 +10,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from dotenv import load_dotenv
 
 from config import Config
-from models import db, Settings, Rule, Contact, AllowedSender, ExcludedSender, DeliveryLog, ProcessedMail
+from models import db, Settings, Rule, Contact, AllowedSender, DeliveryLog, ProcessedMail
 
 csrf = CSRFProtect()
 MOSCOW_TZ = ZoneInfo("Europe/Moscow")
@@ -109,18 +109,6 @@ def create_app(test_config=None):
         s = Settings.query.first()
         if request.method == "POST":
             action = request.form.get("action", "")
-            if action == "add_exclusion":
-                email = request.form.get("excluded_email", "").strip().casefold()
-                if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", email):
-                    flash("Укажите корректный адрес отправителя.", "error")
-                elif ExcludedSender.query.filter_by(email=email).first():
-                    flash("Этот адрес уже есть в исключениях.", "error")
-                else:
-                    db.session.add(ExcludedSender(email=email))
-                    db.session.commit()
-                    flash(f"Адрес {email} добавлен в исключения.", "success")
-                    return redirect(url_for("settings"))
-                return render_template("settings.html", s=s, allowed_senders=AllowedSender.query.order_by(AllowedSender.email).all(), excluded_senders=ExcludedSender.query.order_by(ExcludedSender.email).all())
             if action == "add_allowed_sender":
                 email = request.form.get("allowed_email", "").strip().casefold()
                 if not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", email):
@@ -132,20 +120,13 @@ def create_app(test_config=None):
                     db.session.commit()
                     flash(f"Адрес {email} добавлен в список проверки.", "success")
                     return redirect(url_for("settings"))
-                return render_template("settings.html", s=s, allowed_senders=AllowedSender.query.order_by(AllowedSender.email).all(), excluded_senders=ExcludedSender.query.order_by(ExcludedSender.email).all())
+                return render_template("settings.html", s=s, allowed_senders=AllowedSender.query.order_by(AllowedSender.email).all())
             if action == "delete_allowed_sender":
                 allowed = db.get_or_404(AllowedSender, int(request.form.get("allowed_id", "0")))
                 deleted_email = allowed.email
                 db.session.delete(allowed)
                 db.session.commit()
                 flash(f"Адрес {deleted_email} удалён из списка проверки.", "success")
-                return redirect(url_for("settings"))
-            if action == "delete_exclusion":
-                exclusion = db.get_or_404(ExcludedSender, int(request.form.get("exclusion_id", "0")))
-                deleted_email = exclusion.email
-                db.session.delete(exclusion)
-                db.session.commit()
-                flash(f"Адрес {deleted_email} удалён из исключений.", "success")
                 return redirect(url_for("settings"))
             try:
                 s.imap_server = request.form.get("imap_server", "").strip()
@@ -167,7 +148,7 @@ def create_app(test_config=None):
             except (ValueError, TypeError) as exc:
                 db.session.rollback()
                 flash(str(exc), "error")
-        return render_template("settings.html", s=s, allowed_senders=AllowedSender.query.order_by(AllowedSender.email).all(), excluded_senders=ExcludedSender.query.order_by(ExcludedSender.email).all())
+        return render_template("settings.html", s=s, allowed_senders=AllowedSender.query.order_by(AllowedSender.email).all())
 
     @app.route("/contacts", methods=["GET", "POST"])
     @login_required
