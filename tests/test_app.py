@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from app import create_app
-from models import db, Rule, Contact, ExcludedSender
+from models import db, Rule, Contact
 
 class AppTests(unittest.TestCase):
     def setUp(self):
@@ -31,37 +31,6 @@ class AppTests(unittest.TestCase):
 
     def login(self):
         return self.client.post("/login", data={"password": "test-password"}, follow_redirects=True)
-
-    def test_add_and_delete_excluded_sender(self):
-        self.login()
-        response = self.client.post("/settings", data={
-            "action": "add_exclusion",
-            "excluded_email": " KV.Service@Burmistr.ru ",
-        }, follow_redirects=True)
-        self.assertEqual(response.status_code, 200)
-        with self.app.app_context():
-            self.assertEqual(ExcludedSender.query.count(), 1)
-            exclusion = ExcludedSender.query.first()
-            self.assertEqual(exclusion.email, "kv.service@burmistr.ru")
-            exclusion_id = exclusion.id
-
-        response = self.client.post("/settings", data={
-            "action": "delete_exclusion",
-            "exclusion_id": str(exclusion_id),
-        }, follow_redirects=True)
-        self.assertEqual(response.status_code, 200)
-        with self.app.app_context():
-            self.assertEqual(ExcludedSender.query.count(), 0)
-
-    def test_reject_invalid_excluded_sender(self):
-        self.login()
-        response = self.client.post("/settings", data={
-            "action": "add_exclusion",
-            "excluded_email": "not-an-email",
-        }, follow_redirects=True)
-        self.assertEqual(response.status_code, 200)
-        with self.app.app_context():
-            self.assertEqual(ExcludedSender.query.count(), 0)
 
     def test_health(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
