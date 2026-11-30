@@ -7,7 +7,7 @@ from email.utils import parseaddr
 from imap_tools import MailBox, AND
 
 from app import create_app
-from models import db, Settings, Rule, AllowedSender, ExcludedSender, ProcessedMail, DeliveryLog
+from models import db, Settings, Rule, AllowedSender, ProcessedMail, DeliveryLog
 from notifications import send_telegram, send_max
 import proxy_manager
 
@@ -47,12 +47,11 @@ def process_mailbox_once():
             item.email.casefold()
             for item in AllowedSender.query.all()
         }
-        excluded_senders = {
-            item.email.casefold()
-            for item in ExcludedSender.query.all()
-        }
-        if not rules and not excluded_senders:
-            log.info("Нет включённых правил и исключений")
+        if not allowed_senders:
+            log.info("Список разрешённых отправителей пуст; обработка писем отключена")
+            return
+        if not rules:
+            log.info("Нет включённых правил")
             return
 
         mailbox_name = f"{settings.email_user}:INBOX"
@@ -62,14 +61,8 @@ def process_mailbox_once():
             ) as mailbox:
                 for msg in mailbox.fetch(AND(seen=False), mark_seen=False):
                     sender_email = (parseaddr(msg.from_ or "")[1] or msg.from_ or "").strip().casefold()
-                    if sender_email in excluded_senders:
-                        mailbox.flag(msg.uid, "\\Seen", True)
-                        log.info("Письмо от исключённого отправителя пропущено: %s", sender_email)
-                        continue
-
-                    if allowed_senders and sender_email not in allowed_senders:
-                        mailbox.flag(msg.uid, "\\Seen", True)
-                        log.info("Отправитель не входит в список проверки, письмо пропущено: %s", sender_email)
+                    if sender_email not in allowed_senders:
+                        log.info("Отправитель не входит в список проверки; письмо оставлено непрочитанным: %s", sender_email)
                         continue
 
                     key = stable_message_key(mailbox_name, msg)
